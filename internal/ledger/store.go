@@ -32,29 +32,44 @@ type PostResult struct {
 	Replayed bool
 }
 
-// Post writes t atomically. Posting the same (kind, source_ref) again returns
-// the existing transaction if the content matches, ErrSourceRefConflict if not.
+// Post writes t atomically in its own DB transaction. Posting the same
+// (kind, source_ref) again returns the existing transaction if the content
+// matches, ErrSourceRefConflict if not.
 func (s *Store) Post(ctx context.Context, t Txn) (PostResult, error) {
-	if err := t.Validate(); err != nil {
-		return PostResult{}, err
-	}
-
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return PostResult{}, fmt.Errorf("begin ledger tx: %w", err)
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 
+	res, err := PostTx(ctx, tx, t)
+	if err != nil {
+		return PostResult{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return PostResult{}, MapError("commit ledger tx", err) // deferred triggers fire here
+	}
+	return res, nil
+}
+
+// PostTx writes t inside the caller's transaction so a ledger posting can be
+// atomic with other changes (e.g. a payment status update). The caller owns
+// Commit and should pass its error through MapError, because the balance
+// triggers fire at COMMIT.
+func PostTx(ctx context.Context, tx pgx.Tx, t Txn) (PostResult, error) {
+	if err := t.Validate(); err != nil {
+		return PostResult{}, err
+	}
 	var id string
-	err = tx.QueryRow(ctx,
+	err := tx.QueryRow(ctx,
 		`INSERT INTO ledger_txns (payment_id, kind, source_ref) VALUES ($1, $2, $3)
 		 ON CONFLICT (kind, source_ref) DO NOTHING RETURNING id`,
 		t.PaymentID, t.Kind, t.SourceRef).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return s.replay(ctx, t)
+		return replay(ctx, tx, t)
 	}
 	if err != nil {
-		return PostResult{}, mapErr("insert ledger txn", err)
+		return PostResult{}, MapError("insert ledger txn", err)
 	}
 
 	batch := &pgx.Batch{}
@@ -66,27 +81,24 @@ func (s *Store) Post(ctx context.Context, t Txn) (PostResult, error) {
 	for range t.Entries {
 		if _, err := br.Exec(); err != nil {
 			_ = br.Close()
-			return PostResult{}, mapErr("insert ledger entry", err)
+			return PostResult{}, MapError("insert ledger entry", err)
 		}
 	}
 	if err := br.Close(); err != nil {
-		return PostResult{}, mapErr("close ledger batch", err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return PostResult{}, mapErr("commit ledger tx", err) // deferred triggers fire here
+		return PostResult{}, MapError("close ledger batch", err)
 	}
 	return PostResult{TxnID: id}, nil
 }
 
-func (s *Store) replay(ctx context.Context, want Txn) (PostResult, error) {
+func replay(ctx context.Context, q pgx.Tx, want Txn) (PostResult, error) {
 	var id, paymentID string
-	err := s.pool.QueryRow(ctx,
+	err := q.QueryRow(ctx,
 		`SELECT id, payment_id FROM ledger_txns WHERE kind = $1 AND source_ref = $2`,
 		want.Kind, want.SourceRef).Scan(&id, &paymentID)
 	if err != nil {
 		return PostResult{}, fmt.Errorf("load existing ledger txn: %w", err)
 	}
-	rows, err := s.pool.Query(ctx,
+	rows, err := q.Query(ctx,
 		`SELECT account, direction, amount_minor, currency FROM ledger_entries WHERE txn_id = $1`, id)
 	if err != nil {
 		return PostResult{}, fmt.Errorf("load existing entries: %w", err)
@@ -151,7 +163,9 @@ func (s *Store) Balance(ctx context.Context, account, currency string) (int64, e
 	return v, nil
 }
 
-func mapErr(op string, err error) error {
+// MapError wraps err with op and translates the ledger trigger SQLSTATEs into
+// ErrUnbalanced / ErrTooFewEntries.
+func MapError(op string, err error) error {
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) {
 		switch pgErr.Code {

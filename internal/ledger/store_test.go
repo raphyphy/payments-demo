@@ -72,8 +72,26 @@ func pgCode(err error) string {
 	return ""
 }
 
-func TestPostReplayAndConflict(t *testing.T) {
+func newDB(t *testing.T) *testdb.DB {
+	t.Helper()
 	d := testdb.New(t)
+	ctx := context.Background()
+	var cardID string
+	if err := d.Owner.QueryRow(ctx,
+		`INSERT INTO cards (merchant_id, customer_id, gateway, gateway_token, brand, last4, exp_month, exp_year, fingerprint)
+		 VALUES ('m1','c1','sim','tok_test','visa','4242',12,2030,'fp_test') RETURNING id`).Scan(&cardID); err != nil {
+		t.Fatalf("seed card: %v", err)
+	}
+	if _, err := d.Owner.Exec(ctx,
+		`INSERT INTO payments (id, merchant_id, customer_id, card_id, amount_minor, currency, status)
+		 VALUES ($1,'m1','c1',$2,1000,'USD','CAPTURED')`, payID, cardID); err != nil {
+		t.Fatalf("seed payment: %v", err)
+	}
+	return d
+}
+
+func TestPostReplayAndConflict(t *testing.T) {
+	d := newDB(t)
 	s := ledger.NewStore(d.App)
 	ctx := context.Background()
 
@@ -98,7 +116,7 @@ func TestPostReplayAndConflict(t *testing.T) {
 }
 
 func TestDatabaseRejectsUnbalancedRawSQL(t *testing.T) {
-	d := testdb.New(t)
+	d := newDB(t)
 	ctx := context.Background()
 
 	tests := []struct {
@@ -141,7 +159,7 @@ func TestDatabaseRejectsUnbalancedRawSQL(t *testing.T) {
 }
 
 func TestPostMapsUnbalancedErrors(t *testing.T) {
-	d := testdb.New(t)
+	d := newDB(t)
 	s := ledger.NewStore(d.App)
 	bad := simpleTxn("bad", 10)
 	bad.Entries[1].Amount = 9
@@ -154,7 +172,7 @@ func TestPostMapsUnbalancedErrors(t *testing.T) {
 }
 
 func TestLedgerIsAppendOnly(t *testing.T) {
-	d := testdb.New(t)
+	d := newDB(t)
 	s := ledger.NewStore(d.App)
 	ctx := context.Background()
 	if _, err := s.Post(ctx, simpleTxn("ao", 100)); err != nil {
@@ -201,7 +219,7 @@ func TestLedgerIsAppendOnly(t *testing.T) {
 }
 
 func TestConcurrentSameSourceRefPostsOnce(t *testing.T) {
-	d := testdb.New(t)
+	d := newDB(t)
 	s := ledger.NewStore(d.App)
 	const workers = 40
 	var wg sync.WaitGroup
@@ -237,7 +255,7 @@ func TestConcurrentSameSourceRefPostsOnce(t *testing.T) {
 }
 
 func TestConcurrentDistinctPostsStayBalanced(t *testing.T) {
-	d := testdb.New(t)
+	d := newDB(t)
 	s := ledger.NewStore(d.App)
 	const workers, perWorker = 20, 10
 	var wg sync.WaitGroup
@@ -298,7 +316,7 @@ func balancedTxn(t *rapid.T) ledger.Txn {
 }
 
 func TestPropertyBalancedTxnsPostAndLedgerNetsToZero(t *testing.T) {
-	d := testdb.New(t)
+	d := newDB(t)
 	s := ledger.NewStore(d.App)
 	ctx := context.Background()
 	rapid.Check(t, func(rt *rapid.T) {
@@ -318,7 +336,7 @@ func TestPropertyBalancedTxnsPostAndLedgerNetsToZero(t *testing.T) {
 }
 
 func TestPropertyUnbalancedNeverPersists(t *testing.T) {
-	d := testdb.New(t)
+	d := newDB(t)
 	s := ledger.NewStore(d.App)
 	ctx := context.Background()
 	rapid.Check(t, func(rt *rapid.T) {

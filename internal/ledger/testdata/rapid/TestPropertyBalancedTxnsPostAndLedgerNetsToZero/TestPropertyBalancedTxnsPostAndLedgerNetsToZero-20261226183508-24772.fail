@@ -1,0 +1,26 @@
+# 2026/12/26 18:35:08.531190 [TestPropertyBalancedTxnsPostAndLedgerNetsToZero] [rapid] draw currencies: []string{"USD"}
+# 2026/12/26 18:35:08.531190 [TestPropertyBalancedTxnsPostAndLedgerNetsToZero] [rapid] draw ndebits: 1
+# 2026/12/26 18:35:08.531190 [TestPropertyBalancedTxnsPostAndLedgerNetsToZero] [rapid] draw debit: 1
+# 2026/12/26 18:35:08.531190 [TestPropertyBalancedTxnsPostAndLedgerNetsToZero] [rapid] draw dacct: "cash"
+# 2026/12/26 18:35:08.531190 [TestPropertyBalancedTxnsPostAndLedgerNetsToZero] [rapid] draw ncredits: 1
+# 2026/12/26 18:35:08.531190 [TestPropertyBalancedTxnsPostAndLedgerNetsToZero] [rapid] draw cacct: "cash"
+# 2026/12/26 18:35:08.533059 [TestPropertyBalancedTxnsPostAndLedgerNetsToZero] post balanced txn: insert ledger txn: ERROR: insert or update on table "ledger_txns" violates foreign key constraint "ledger_txns_payment_fk" (SQLSTATE 23503)
+# 
+v0.4.8#13835584799084191929
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
