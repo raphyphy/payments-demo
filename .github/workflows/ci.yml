@@ -1,0 +1,32 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: |
+          out=$(gofmt -l .)
+          if [ -n "$out" ]; then echo "unformatted:"; echo "$out"; exit 1; fi
+      - name: vet
+        run: go vet ./...
+      - name: no AI imports in core (invariant)
+        run: go test ./internal/archtest/...
+      - name: test (race)
+        run: go test -race ./...
+      - name: secrets scan
+        run: |
+          if grep -rIEn --exclude-dir=.git --exclude-dir=.cache -e '-----BEGIN [A-Z ]*PRIVATE KEY-----' -e 'sk_live_[0-9A-Za-z]+' .; then
+            echo "possible secret committed"; exit 1
+          fi
