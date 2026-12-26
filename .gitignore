@@ -4,3 +4,5 @@
 *.test
 *.out
 /bin/
+node_modules/
+web/dist/

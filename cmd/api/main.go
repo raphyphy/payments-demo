@@ -12,13 +12,16 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"payments-demo/internal/api"
+	"payments-demo/internal/db"
 	"payments-demo/internal/gateway"
 	"payments-demo/internal/idempotency"
 	"payments-demo/internal/ledger"
 	"payments-demo/internal/payments"
+	"payments-demo/migrations"
 )
 
 func main() {
@@ -52,7 +55,29 @@ func run(logger *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	pool, err := pgxpool.New(ctx, dsn)
+	if os.Getenv("AUTO_MIGRATE") != "false" {
+		mc, err := pgx.Connect(ctx, dsn)
+		if err != nil {
+			return err
+		}
+		if err := db.Migrate(ctx, mc, migrations.FS); err != nil {
+			_ = mc.Close(ctx)
+			return err
+		}
+		_ = mc.Close(ctx)
+	}
+
+	poolCfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		return err
+	}
+	if os.Getenv("DB_SET_APP_ROLE") != "false" {
+		poolCfg.AfterConnect = func(ctx context.Context, c *pgx.Conn) error {
+			_, err := c.Exec(ctx, "SET ROLE payments_app")
+			return err
+		}
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, poolCfg)
 	if err != nil {
 		return err
 	}

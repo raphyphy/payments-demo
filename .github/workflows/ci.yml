@@ -17,7 +17,7 @@ jobs:
           go-version-file: go.mod
       - name: gofmt
         run: |
-          out=$(gofmt -l .)
+          out=$(gofmt -l cmd internal migrations)
           if [ -n "$out" ]; then echo "unformatted:"; echo "$out"; exit 1; fi
       - name: vet
         run: go vet ./...
@@ -27,6 +27,22 @@ jobs:
         run: go test -race ./...
       - name: secrets scan
         run: |
-          if grep -rIEn --exclude-dir=.git --exclude-dir=.cache -e '-----BEGIN [A-Z ]*PRIVATE KEY-----' -e 'sk_live_[0-9A-Za-z]+' .; then
+          if grep -rIEn --exclude-dir=.git --exclude-dir=.cache --exclude-dir=node_modules --exclude-dir=dist -e '-----BEGIN [A-Z ]*PRIVATE KEY-----' -e 'sk_live_[0-9A-Za-z]+' .; then
             echo "possible secret committed"; exit 1
           fi
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
