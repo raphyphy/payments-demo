@@ -13,14 +13,7 @@ import {
 } from './api';
 
 import { CardBrandLogo, ContactlessIcon, EmvChipIcon } from './CardIcons';
-
-type ActivityItem = {
-  id: string;
-  label: string;
-  detail: string;
-  kind: 'card' | 'payment' | 'refund' | 'error';
-  at: string;
-};
+import { ActivityItem, MobileView } from './MobileView';
 
 function formatMoney(minor: number, currency: string): string {
   const code = (currency || 'GBP').toUpperCase();
@@ -92,6 +85,23 @@ export function App() {
   const [notice, setNotice] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const [activity, setActivity] = useState<ActivityItem[]>([]);
   const [busy, setBusy] = useState(false);
+  const [isMobileView, setIsMobileView] = useState(
+    () => typeof window !== 'undefined' && window.location.pathname === '/mobile',
+  );
+
+  useEffect(() => {
+    const onPopState = () => setIsMobileView(window.location.pathname === '/mobile');
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  function navigateTo(mobile: boolean) {
+    const nextPath = mobile ? '/mobile' : '/';
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState({}, '', nextPath);
+    }
+    setIsMobileView(mobile);
+  }
 
   const selectedCard = useMemo(
     () => cards.find((c) => c.id === selectedCardId) ?? null,
@@ -246,6 +256,49 @@ export function App() {
 
   const formattedOrderTotal = formatMoney(Number(amountMinor) || 0, currency);
 
+  if (isMobileView) {
+    return (
+      <MobileView
+        customerId={customerId}
+        apiKey={apiKey}
+        onChangeCustomerId={setCustomerId}
+        onChangeApiKey={setApiKey}
+        onRefresh={refreshCards}
+        cards={cards}
+        selectedCardId={selectedCardId}
+        selectedCard={selectedCard}
+        onSelectCard={setSelectedCardId}
+        onDeleteCard={onDeleteCard}
+        pan={pan}
+        expMonth={expMonth}
+        expYear={expYear}
+        cvc={cvc}
+        onChangePan={(v) => setPan(formatPanInput(v))}
+        onChangeExpMonth={setExpMonth}
+        onChangeExpYear={setExpYear}
+        onChangeCvc={(v) => setCvc(v.replace(/\D/g, '').slice(0, 4))}
+        onSaveCard={onSaveCard}
+        amountMinor={amountMinor}
+        currency={currency}
+        onChangeAmountMinor={setAmountMinor}
+        onChangeCurrency={setCurrency}
+        onPay={onPay}
+        payment={payment}
+        refundAmount={refundAmount}
+        onChangeRefundAmount={setRefundAmount}
+        onCapture={onCapture}
+        onRefund={onRefund}
+        notice={notice}
+        activity={activity}
+        busy={busy}
+        formatMoney={formatMoney}
+        brandTheme={brandTheme}
+        statusClass={statusClass}
+        onSwitchToDesktop={() => navigateTo(false)}
+      />
+    );
+  }
+
   return (
     <div className="app-shell">
       <header className="topbar">
@@ -259,6 +312,13 @@ export function App() {
 
         <div className="topbar-actions">
           <span className="security-pill">🔒 No raw PAN stored</span>
+          <button
+            type="button"
+            className="btn-ghost"
+            onClick={() => navigateTo(true)}
+          >
+            Mobile view
+          </button>
           <button
             type="button"
             className="btn-ghost"
