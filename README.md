@@ -16,6 +16,7 @@ In Go repos, `Makefile` is the standard equivalent of `package.json` `"scripts"`
 
 | `make` (macOS/Linux) | `.\dev.cmd` (Windows) | What it does |
 |----------------------|-----------------------|--------------|
+| `make run` | `.\run` (or `.\dev.cmd`) | **One-command start:** Docker infra + migrations + API + React UI |
 | `make up` | `.\dev.cmd up` | Start Postgres, Redpanda, and Jaeger |
 | `make down` | `.\dev.cmd down` | Stop local infra |
 | `make api` | `.\dev.cmd api` | Run migrations and start the payments API (`:8080`) |
@@ -25,16 +26,13 @@ In Go repos, `Makefile` is the standard equivalent of `package.json` `"scripts"`
 
 ## Quick start (Windows)
 
+From the repo root, one command starts Docker (Postgres, Redpanda, Jaeger), creates `.env` if missing, runs SQL migrations, and starts both the Go API (`:8080`) and React UI (`http://localhost:5173`):
+
 ```powershell
-# 1. Start Postgres, Redpanda, and Jaeger
-.\dev.cmd up
-
-# 2. Start the API (auto-creates .env from .env.example, runs SQL migrations, listens on :8080)
-.\dev.cmd api
-
-# 3. In a second terminal, start the React UI on http://localhost:5173
-.\dev.cmd web
+.\run
 ```
+
+*(If you want a shell alias so `run` works without `.\`, run `Set-Alias run "$PWD\run.cmd"` in PowerShell.)*
 
 ## Quick start (macOS / Linux)
 

@@ -1,4 +1,14 @@
-.PHONY: up down api web web-install web-test web-build fmt vet test check
+.PHONY: run up down api web web-install web-test web-build fmt vet test check
+
+# Start infra, API, and UI together in one terminal
+run: up
+	@test -f .env || cp .env.example .env
+	@test -d web/node_modules || (cd web && npm install)
+	@set -a && . ./.env && set +a && \
+		trap 'kill 0' INT TERM EXIT; \
+		go run ./cmd/api & \
+		(cd web && npm run dev) & \
+		wait
 
 # Start Postgres, Redpanda, and Jaeger
 up:
